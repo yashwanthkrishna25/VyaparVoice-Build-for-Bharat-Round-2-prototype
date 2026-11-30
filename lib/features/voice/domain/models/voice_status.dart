@@ -24,10 +24,7 @@ enum VoiceStatus {
     label: 'Saving',
     description: 'Validating and preparing transaction record',
   ),
-  success(
-    label: 'Completed',
-    description: 'Action completed cleanly',
-  ),
+  success(label: 'Completed', description: 'Action completed cleanly'),
   error(
     label: 'Attention Needed',
     description: 'Could not process input — please retry or edit text',
@@ -37,16 +34,11 @@ enum VoiceStatus {
     description: 'Internet unavailable — cloud operations paused',
   );
 
-  const VoiceStatus({
-    required this.label,
-    required this.description,
-  });
+  const VoiceStatus({required this.label, required this.description});
 
   final String label;
   final String description;
 
   bool get isBusy => this == processing || this == saving;
-  bool get isInteractiveTurn =>
-      this == clarification || this == confirmation;
+  bool get isInteractiveTurn => this == clarification || this == confirmation;
 }
-

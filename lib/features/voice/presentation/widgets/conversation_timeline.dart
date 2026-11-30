@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/models/conversation_session.dart';
 import '../../domain/models/voice_intent.dart';
@@ -69,7 +70,8 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
 
     final pending = session.pendingTransaction;
     final showCandidates = pending != null && pending.hasAmbiguousCustomer;
-    final showConfirmation = pending != null &&
+    final showConfirmation =
+        pending != null &&
         (session.status == VoiceStatus.confirmation ||
             session.status == VoiceStatus.saving);
 
@@ -116,12 +118,27 @@ class _EmptyConversationWelcome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final samples = <String>[
-      language.samplePrompt,
-      'Ramesh ki 2 kilo rice 120 rupees udhaar diya',
-      'Suresh ne 50 rupees diye',
-      'Aaj 500 rupees ki sale hui',
-    ];
+    final strings = AppStrings.of(language);
+    final samples = switch (language) {
+      VoiceLanguage.telugu => <String>[
+        language.samplePrompt,
+        'రమేష్ కి 2 కేజీ బియ్యం 120 రూపాయలు ఉధార్ ఇచ్చాను',
+        'నేటి మొత్తం అమ్మకాలు చెప్పు',
+        'ఈరోజు 500 రూపాయలు అమ్మకం జరిగింది',
+      ],
+      VoiceLanguage.hindi => <String>[
+        language.samplePrompt,
+        'रमेश को 2 किलो चावल 120 रुपये उधार दिया',
+        'Suresh ne 50 rupees diye',
+        'आज की कुल बिक्री बताओ',
+      ],
+      VoiceLanguage.englishIndia => <String>[
+        language.samplePrompt,
+        'Ramesh ki 2 kilo rice 120 rupees udhaar diya',
+        'Suresh ne 50 rupees diye',
+        "What are today's sales?",
+      ],
+    };
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -134,10 +151,7 @@ class _EmptyConversationWelcome extends StatelessWidget {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  VyaparColors.softMintLight,
-                  VyaparColors.pureWhite,
-                ],
+                colors: [VyaparColors.softMintLight, VyaparColors.pureWhite],
               ),
               borderRadius: BorderRadius.circular(22),
               border: Border.all(color: VyaparColors.softMint, width: 1.5),
@@ -166,9 +180,7 @@ class _EmptyConversationWelcome extends StatelessWidget {
                         children: [
                           Text(
                             'Bolo • Becho • Badhao',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
+                            style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(
                                   color: VyaparColors.forestEmeraldDark,
                                   fontWeight: FontWeight.w800,
@@ -185,9 +197,9 @@ class _EmptyConversationWelcome extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Try a natural shopkeeper phrase:',
-                  style: TextStyle(
+                Text(
+                  strings.tryNaturalPhrase,
+                  style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                     color: VyaparColors.slateMuted,
@@ -261,8 +273,8 @@ class _AnimatedTurnBubble extends StatelessWidget {
             color: isSystem
                 ? VyaparColors.amberSurface
                 : (isUser
-                    ? VyaparColors.forestEmerald
-                    : VyaparColors.pureWhite),
+                      ? VyaparColors.forestEmerald
+                      : VyaparColors.pureWhite),
             borderRadius: BorderRadius.only(
               topLeft: const Radius.circular(18),
               topRight: const Radius.circular(18),
@@ -282,8 +294,10 @@ class _AnimatedTurnBubble extends StatelessWidget {
             children: [
               if (turn.badgeText != null) ...[
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   margin: const EdgeInsets.only(bottom: 6),
                   decoration: BoxDecoration(
                     color: isUser
@@ -345,8 +359,11 @@ class _CustomerDisambiguationCard extends StatelessWidget {
         children: [
           const Row(
             children: [
-              Icon(Icons.people_alt_outlined,
-                  size: 18, color: VyaparColors.charcoal),
+              Icon(
+                Icons.people_alt_outlined,
+                size: 18,
+                color: VyaparColors.charcoal,
+              ),
               SizedBox(width: 8),
               Text(
                 'Select exact customer account:',

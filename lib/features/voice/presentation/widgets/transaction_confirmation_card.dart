@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/models/voice_intent.dart';
 
 /// Accessible high-clarity confirmation card shown before any financial write.
-class TransactionConfirmationCard extends StatelessWidget {
+class TransactionConfirmationCard extends ConsumerWidget {
   const TransactionConfirmationCard({
     super.key,
     required this.proposal,
@@ -21,7 +23,8 @@ class TransactionConfirmationCard extends StatelessWidget {
   final VoidCallback onEditTranscript;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.94, end: 1.0),
       duration: const Duration(milliseconds: 280),
@@ -53,8 +56,10 @@ class TransactionConfirmationCard extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: VyaparColors.softMint,
                     borderRadius: BorderRadius.circular(10),
@@ -72,8 +77,10 @@ class TransactionConfirmationCard extends StatelessWidget {
                 const Spacer(),
                 if (proposal.isPreviewOnly)
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: VyaparColors.amberSurface,
                       borderRadius: BorderRadius.circular(8),
@@ -82,7 +89,7 @@ class TransactionConfirmationCard extends StatelessWidget {
                       ),
                     ),
                     child: const Text(
-                      'PHASE 1 PREVIEW',
+                      'LOCAL DEMO',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -128,8 +135,7 @@ class TransactionConfirmationCard extends StatelessWidget {
                 runSpacing: 6,
                 children: proposal.items.map((item) {
                   final qty = item.formattedQuantity;
-                  final label =
-                      qty.isEmpty ? item.name : '$qty ${item.name}';
+                  final label = qty.isEmpty ? item.name : '$qty ${item.name}';
                   return Chip(
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     backgroundColor: VyaparColors.warmIvory,
@@ -148,6 +154,44 @@ class TransactionConfirmationCard extends StatelessWidget {
                     ),
                   );
                 }).toList(),
+              ),
+            ],
+            if (proposal.actionSummary != null &&
+                proposal.actionSummary!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: VyaparColors.softMintLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: VyaparColors.forestEmerald.withValues(alpha: 0.28),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: VyaparColors.forestEmeraldDark,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        proposal.actionSummary!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: VyaparColors.forestEmeraldDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
             const SizedBox(height: 12),
@@ -171,33 +215,52 @@ class TransactionConfirmationCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
+                  flex: 3,
                   child: OutlinedButton.icon(
                     key: const ValueKey('cancel_transaction_button'),
                     onPressed: isSaving ? null : onCancel,
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    label: const Text('Cancel'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 13,
+                      ),
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        strings.cancelBtn,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 IconButton.outlined(
                   tooltip: 'Edit transcript',
                   onPressed: isSaving ? null : onEditTranscript,
                   style: IconButton.styleFrom(
-                    minimumSize: const Size(52, 52),
+                    minimumSize: const Size(44, 46),
+                    padding: EdgeInsets.zero,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: const Icon(Icons.edit_outlined, size: 20),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
-                  flex: 2,
+                  flex: 4,
                   child: ElevatedButton.icon(
                     key: const ValueKey('confirm_transaction_button'),
                     onPressed: isSaving ? null : onConfirm,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: VyaparColors.successGreen,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 13,
+                      ),
                     ),
                     icon: isSaving
                         ? const SizedBox(
@@ -208,8 +271,18 @@ class TransactionConfirmationCard extends StatelessWidget {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.check_circle_outline_rounded),
-                    label: Text(isSaving ? 'Preparing...' : 'Confirm'),
+                        : const Icon(
+                            Icons.check_circle_outline_rounded,
+                            size: 18,
+                          ),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        isSaving ? '...' : strings.confirmBtn,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -220,4 +293,3 @@ class TransactionConfirmationCard extends StatelessWidget {
     );
   }
 }
-

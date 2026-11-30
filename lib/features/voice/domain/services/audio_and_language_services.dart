@@ -31,4 +31,3 @@ abstract class VoiceLanguageService {
 
   Future<void> setLanguage(VoiceLanguage language);
 }
-

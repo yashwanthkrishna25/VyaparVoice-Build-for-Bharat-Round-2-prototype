@@ -29,7 +29,10 @@ void main() {
 
     test('starts idle in Hindi and switches languages cleanly', () async {
       final manager = container.read(conversationManagerProvider.notifier);
-      expect(container.read(conversationManagerProvider).status, VoiceStatus.idle);
+      expect(
+        container.read(conversationManagerProvider).status,
+        VoiceStatus.idle,
+      );
       expect(
         container.read(conversationManagerProvider).language,
         VoiceLanguage.hindi,
@@ -48,60 +51,64 @@ void main() {
       );
     });
 
-    test('asks disambiguation for duplicate Ramesh then confirms and saves preview',
-        () async {
-      final manager = container.read(conversationManagerProvider.notifier);
+    test(
+      'asks disambiguation for duplicate Ramesh then confirms and saves preview',
+      () async {
+        final manager = container.read(conversationManagerProvider.notifier);
 
-      await manager.submitTranscript(
-        'Ramesh ki 2 kilo rice 120 rupees udhaar diya',
-      );
+        await manager.submitTranscript(
+          'Ramesh ki 2 kilo rice 120 rupees udhaar diya',
+        );
 
-      var state = container.read(conversationManagerProvider);
-      expect(state.status, VoiceStatus.clarification);
-      expect(state.pendingTransaction, isNotNull);
-      expect(state.pendingTransaction!.candidateCustomers.length, 2);
+        var state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.clarification);
+        expect(state.pendingTransaction, isNotNull);
+        expect(state.pendingTransaction!.candidateCustomers.length, 2);
 
-      // Select specific Ramesh customer.
-      await manager.selectCustomerCandidate(
-        state.pendingTransaction!.candidateCustomers.first,
-      );
+        // Select specific Ramesh customer.
+        await manager.selectCustomerCandidate(
+          state.pendingTransaction!.candidateCustomers.first,
+        );
 
-      state = container.read(conversationManagerProvider);
-      expect(state.status, VoiceStatus.confirmation);
-      expect(state.pendingTransaction!.amountPaise, 12000);
-      expect(state.pendingTransaction!.customerName, 'Ramesh (Kirana Lane)');
+        state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.confirmation);
+        expect(state.pendingTransaction!.amountPaise, 12000);
+        expect(state.pendingTransaction!.customerName, 'Ramesh (Kirana Lane)');
 
-      // Unrelated sentence should NOT auto-confirm or discard pending entry.
-      await manager.submitTranscript('hello what is today weather');
-      state = container.read(conversationManagerProvider);
-      expect(state.status, VoiceStatus.confirmation);
-      expect(state.pendingTransaction, isNotNull);
+        // Unrelated sentence should NOT auto-confirm or discard pending entry.
+        await manager.submitTranscript('hello what is today weather');
+        state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.confirmation);
+        expect(state.pendingTransaction, isNotNull);
 
-      // Explicit confirmation completes preview draft.
-      await manager.confirmPendingTransaction();
+        // Explicit confirmation completes preview draft.
+        await manager.confirmPendingTransaction();
 
-      state = container.read(conversationManagerProvider);
-      expect(state.status, VoiceStatus.success);
-      expect(state.pendingTransaction, isNull);
-    });
+        state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.success);
+        expect(state.pendingTransaction, isNull);
+      },
+    );
 
-    test('asks for missing amount and completes after clarification answer',
-        () async {
-      final manager = container.read(conversationManagerProvider.notifier);
+    test(
+      'asks for missing amount and completes after clarification answer',
+      () async {
+        final manager = container.read(conversationManagerProvider.notifier);
 
-      await manager.submitTranscript('Suresh ko rice udhaar diya');
-      var state = container.read(conversationManagerProvider);
-      expect(state.status, VoiceStatus.clarification);
-      expect(
-        state.pendingTransaction!.missingFields,
-        contains('amount_paise'),
-      );
+        await manager.submitTranscript('Suresh ko rice udhaar diya');
+        var state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.clarification);
+        expect(
+          state.pendingTransaction!.missingFields,
+          contains('amount_paise'),
+        );
 
-      await manager.submitTranscript('150 rupees');
-      state = container.read(conversationManagerProvider);
-      expect(state.status, VoiceStatus.confirmation);
-      expect(state.pendingTransaction!.amountPaise, 15000);
-    });
+        await manager.submitTranscript('150 rupees');
+        state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.confirmation);
+        expect(state.pendingTransaction!.amountPaise, 15000);
+      },
+    );
 
     test('cancellation discards pending transaction without saving', () async {
       final manager = container.read(conversationManagerProvider.notifier);
@@ -118,22 +125,25 @@ void main() {
       expect(state.pendingTransaction, isNull);
     });
 
-    test('offline status blocks commit and never shows false success', () async {
-      final manager = container.read(conversationManagerProvider.notifier);
+    test(
+      'offline status blocks commit and never shows false success',
+      () async {
+        final manager = container.read(conversationManagerProvider.notifier);
 
-      await manager.submitTranscript('Suresh ne 50 rupees diye');
-      expect(
-        container.read(conversationManagerProvider).status,
-        VoiceStatus.confirmation,
-      );
+        await manager.submitTranscript('Suresh ne 50 rupees diye');
+        expect(
+          container.read(conversationManagerProvider).status,
+          VoiceStatus.confirmation,
+        );
 
-      manager.setOnlineStatus(false);
-      await manager.confirmPendingTransaction();
+        manager.setOnlineStatus(false);
+        await manager.confirmPendingTransaction();
 
-      final state = container.read(conversationManagerProvider);
-      expect(state.status, VoiceStatus.offline);
-      expect(state.pendingTransaction, isNotNull);
-    });
+        final state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.offline);
+        expect(state.pendingTransaction, isNotNull);
+      },
+    );
 
     test('idempotency key prevents duplicate preview commits', () async {
       final repo = Phase1PreviewFinancialRepository();
@@ -153,6 +163,44 @@ void main() {
       expect(first.transactionId, second.transactionId);
       expect(first.isCloudPersisted, isFalse);
     });
+
+    test(
+      'parses multi-item flagship sentence and sums ₹500 + ₹300 to ₹800',
+      () async {
+        final manager = container.read(conversationManagerProvider.notifier);
+
+        await manager.submitTranscript(
+          'Today I sold 5 kg rice for ₹500 and 2 litres oil for ₹300',
+        );
+
+        final state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.confirmation);
+        expect(state.pendingTransaction, isNotNull);
+        expect(state.pendingTransaction!.items.length, 2);
+        expect(state.pendingTransaction!.amountPaise, 80000);
+        expect(state.pendingTransaction!.formattedAmount, '₹800');
+      },
+    );
+
+    test(
+      'recognizes Telugu & Hindi dashboard voice queries instead of unknown',
+      () async {
+        final manager = container.read(conversationManagerProvider.notifier);
+
+        await manager.setLanguage(VoiceLanguage.telugu);
+        await manager.submitTranscript('నేటి మొత్తం అమ్మకాలు చెప్పు');
+        var state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.success);
+
+        await manager.submitTranscript('తక్కువ స్టాక్ ఉన్న వస్తువులు ఏవి?');
+        state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.success);
+
+        await manager.setLanguage(VoiceLanguage.hindi);
+        await manager.submitTranscript('आज की कुल बिक्री बताओ');
+        state = container.read(conversationManagerProvider);
+        expect(state.status, VoiceStatus.success);
+      },
+    );
   });
 }
-

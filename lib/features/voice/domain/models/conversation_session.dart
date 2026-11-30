@@ -113,7 +113,9 @@ class ConversationSession {
           ? null
           : (clarificationQuestion ?? this.clarificationQuestion),
       lastAssistantMessage: lastAssistantMessage ?? this.lastAssistantMessage,
-      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      errorMessage: clearErrorMessage
+          ? null
+          : (errorMessage ?? this.errorMessage),
       turns: turns ?? this.turns,
       isOnline: isOnline ?? this.isOnline,
       isPlayingAudio: isPlayingAudio ?? this.isPlayingAudio,
@@ -123,4 +125,3 @@ class ConversationSession {
     );
   }
 }
-

@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function memberDoc(shopId) {
+      return get(/databases/$(database)/documents/shops/$(shopId)/shop_members/$(request.auth.uid));
+    }
+
+    function isActiveMember(shopId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/shops/$(shopId)/shop_members/$(request.auth.uid))
+        && memberDoc(shopId).data.isActive == true;
+    }
+
+    function memberRole(shopId) {
+      return memberDoc(shopId).data.role;
+    }
+
+    function isOwner(shopId) {
+      return isActiveMember(shopId) && memberRole(shopId) == 'owner';
+    }
+
+    function hasAnyRole(shopId, roles) {
+      return isActiveMember(shopId) && memberRole(shopId) in roles;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /shops/{shopId} {
+      allow read: if isActiveMember(shopId);
+      allow create: if isSignedIn();
+      allow update: if isOwner(shopId);
+      allow delete: if false;
+
+      match /shop_members/{memberId} {
+        allow read: if isActiveMember(shopId);
+        allow create, update: if isOwner(shopId);
+        allow delete: if false;
+      }
+
+      match /invitations/{inviteId} {
+        allow read: if isActiveMember(shopId);
+        allow write: if isOwner(shopId);
+      }
+
+      match /customers/{customerId} {
+        allow read: if isActiveMember(shopId);
+        allow create, update: if hasAnyRole(shopId, ['owner', 'store_manager', 'cashier']);
+        allow delete: if false;
+      }
+
+      match /products/{productId} {
+        allow read: if isActiveMember(shopId);
+        allow create, update: if hasAnyRole(shopId, ['owner', 'store_manager', 'inventory_manager']);
+        allow delete: if false;
+      }
+
+      match /suppliers/{supplierId} {
+        allow read: if isActiveMember(shopId);
+        allow create, update: if hasAnyRole(shopId, ['owner', 'store_manager', 'inventory_manager', 'accountant']);
+        allow delete: if false;
+      }
+
+      // Authoritative financial ledgers are written via Cloud Functions (Admin SDK)
+      // and never deleted from clients.
+      match /sales/{saleId} {
+        allow read: if isActiveMember(shopId);
+        allow write: if false;
+      }
+
+      match /customer_ledger/{entryId} {
+        allow read: if isActiveMember(shopId);
+        allow write: if false;
+      }
+
+      match /customer_payments/{paymentId} {
+        allow read: if isActiveMember(shopId);
+        allow write: if false;
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if hasAnyRole(shopId, ['owner', 'store_manager', 'accountant']);
+        allow write: if false;
+      }
+
+      match /stock_movements/{movementId} {
+        allow read: if isActiveMember(shopId);
+        allow write: if false;
+      }
+
+      match /audit_logs/{logId} {
+        allow read: if hasAnyRole(shopId, ['owner', 'store_manager', 'accountant']);
+        allow write: if false;
+      }
+
+      match /voice_sessions/{sessionId} {
+        allow read, write: if isActiveMember(shopId);
+      }
+
+      match /incoming_payments/{paymentId} {
+        allow read: if isActiveMember(shopId);
+        allow create: if hasAnyRole(shopId, ['owner', 'store_manager', 'cashier']);
+        allow update, delete: if false;
+      }
+    }
+  }
+}
+

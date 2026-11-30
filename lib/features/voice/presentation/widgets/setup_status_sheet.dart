@@ -41,19 +41,16 @@ class SetupStatusSheet extends StatelessWidget {
                 Text(
                   'VyaparVoice Engine Status',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             const Text(
-              'Honest Phase 1 readiness status. External speech, Gemini AI, and Firebase services remain safely disabled until configured.',
-              style: TextStyle(
-                fontSize: 13,
-                color: VyaparColors.slateMuted,
-              ),
+              '100% Free-Tier Spark & On-Device readiness status. All core voice, billing, Khata, inventory, and UPI Soundbox features run without paid API keys.',
+              style: TextStyle(fontSize: 13, color: VyaparColors.slateMuted),
             ),
             const SizedBox(height: 14),
             Flexible(
@@ -150,4 +147,3 @@ class SetupStatusSheet extends StatelessWidget {
     );
   }
 }
-

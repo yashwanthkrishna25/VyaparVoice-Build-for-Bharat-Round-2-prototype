@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../data/repositories/shop_repository.dart' as shop_repo;
+import '../data/services/device_voice_services.dart';
 import '../data/services/phase1_services.dart';
 import '../domain/models/conversation_session.dart';
 import '../domain/models/voice_intent.dart';
@@ -15,14 +17,16 @@ import '../domain/services/speech_recognition_service.dart';
 import '../domain/services/transaction_services.dart';
 import '../domain/services/tts_and_session_services.dart';
 
-final appConfigProvider = Provider<AppConfig>((ref) => const AppConfig());
+final appConfigProvider = Provider<AppConfig>(
+  (ref) => ref.watch(shop_repo.appConfigProvider),
+);
 
 final voiceLanguageServiceProvider = Provider<VoiceLanguageService>(
   (ref) => DefaultVoiceLanguageService(),
 );
 
 final speechRecognitionServiceProvider = Provider<SpeechRecognitionService>(
-  (ref) => Phase1SpeechRecognitionService(),
+  (ref) => DeviceSpeechRecognitionService(),
 );
 
 final audioRecordingServiceProvider = Provider<AudioRecordingService>(
@@ -30,7 +34,7 @@ final audioRecordingServiceProvider = Provider<AudioRecordingService>(
 );
 
 final intentUnderstandingServiceProvider = Provider<IntentUnderstandingService>(
-  (ref) => Phase1PreviewIntentService(),
+  (ref) => ShopConnectedIntentService(ref),
 );
 
 final clarificationServiceProvider = Provider<ClarificationService>(
@@ -39,31 +43,43 @@ final clarificationServiceProvider = Provider<ClarificationService>(
 
 final transactionValidationServiceProvider =
     Provider<TransactionValidationService>(
-  (ref) => DefaultTransactionValidationService(),
-);
+      (ref) => DefaultTransactionValidationService(),
+    );
 
 final transactionConfirmationServiceProvider =
     Provider<TransactionConfirmationService>(
-  (ref) => DefaultTransactionConfirmationService(),
-);
+      (ref) => DefaultTransactionConfirmationService(),
+    );
 
 final financialTransactionRepositoryProvider =
     Provider<FinancialTransactionRepository>(
-  (ref) => Phase1PreviewFinancialRepository(),
-);
+      (ref) => ShopConnectedFinancialRepository(ref),
+    );
 
 final textToSpeechServiceProvider = Provider<TextToSpeechService>(
-  (ref) => Phase1TextToSpeechService(),
+  (ref) => DeviceTextToSpeechService(),
 );
 
 final voiceSessionRepositoryProvider = Provider<VoiceSessionRepository>(
   (ref) => InMemoryVoiceSessionRepository(),
 );
 
+class AutoSpeakNotifier extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void toggle() => state = !state;
+  void setEnabled(bool enabled) => state = enabled;
+}
+
+final autoSpeakEnabledProvider = NotifierProvider<AutoSpeakNotifier, bool>(
+  AutoSpeakNotifier.new,
+);
+
 final conversationManagerProvider =
     NotifierProvider<ConversationManager, ConversationSession>(
-  ConversationManager.new,
-);
+      ConversationManager.new,
+    );
 
 /// Bounded conversation state machine coordinating speech, clarification,
 /// explicit financial confirmation, and honest readiness/offline handling.
@@ -71,13 +87,29 @@ class ConversationManager extends Notifier<ConversationSession> {
   static const int maxTurns = 30;
   final Uuid _uuid = const Uuid();
   StreamSubscription<SpeechRecognitionEvent>? _speechSub;
+  bool _submittedThisListen = false;
 
   @override
   ConversationSession build() {
     ref.onDispose(() {
       _speechSub?.cancel();
     });
-    final language = ref.read(voiceLanguageServiceProvider).activeLanguage;
+    ref.listen<String>(
+      shop_repo.shopControllerProvider.select(
+        (s) => s.db.preferredLanguageLocale,
+      ),
+      (_, nextLocale) {
+        final nextLang = VoiceLanguage.fromLocale(nextLocale);
+        if (state.language != nextLang) {
+          state = state.copyWith(language: nextLang, clearErrorMessage: true);
+        }
+      },
+    );
+    final shopLocale = ref
+        .read(shop_repo.shopControllerProvider)
+        .db
+        .preferredLanguageLocale;
+    final language = VoiceLanguage.fromLocale(shopLocale);
     return ConversationSession.initial(
       sessionId: _uuid.v4(),
       language: language,
@@ -97,13 +129,15 @@ class ConversationManager extends Notifier<ConversationSession> {
       state = state.copyWith(
         isOnline: false,
         status: VoiceStatus.offline,
-        lastAssistantMessage: VoicePhraseDictionary.offlineBanner(state.language),
+        lastAssistantMessage: VoicePhraseDictionary.offlineBanner(
+          state.language,
+        ),
       );
     } else {
       final restoredStatus = state.pendingTransaction != null
           ? (state.pendingTransaction!.isReadyForConfirmation
-              ? VoiceStatus.confirmation
-              : VoiceStatus.clarification)
+                ? VoiceStatus.confirmation
+                : VoiceStatus.clarification)
           : VoiceStatus.idle;
       state = state.copyWith(
         isOnline: true,
@@ -119,25 +153,26 @@ class ConversationManager extends Notifier<ConversationSession> {
       return;
     }
 
-    if (!state.isOnline &&
-        !ref.read(intentUnderstandingServiceProvider).isCloudBackendConnected) {
-      // Allow local manual transcript testing even in Phase 1, but show mic notice.
-    }
+    // Stop any spoken TTS before opening microphone to avoid self-echo.
+    await ref.read(textToSpeechServiceProvider).stop();
 
     final stt = ref.read(speechRecognitionServiceProvider);
     final availability = await stt.checkAvailability(state.language);
 
     if (!availability.isAvailable) {
+      final msg =
+          availability.statusMessage ??
+          'Microphone / speech recognition unavailable. Allow mic permission in Chrome or type below.';
       state = state.copyWith(
-        status: VoiceStatus.listening,
+        status: VoiceStatus.error,
         liveTranscript: '',
-        lastAssistantMessage: availability.statusMessage ??
-            'Device STT is not configured yet. Type or edit below.',
-        clearErrorMessage: true,
+        errorMessage: msg,
+        lastAssistantMessage: msg,
       );
       return;
     }
 
+    _submittedThisListen = false;
     state = state.copyWith(
       status: VoiceStatus.listening,
       liveTranscript: '',
@@ -145,32 +180,73 @@ class ConversationManager extends Notifier<ConversationSession> {
     );
 
     await _speechSub?.cancel();
-    _speechSub = stt.startListening(language: state.language).listen(
-      (event) {
-        state = state.copyWith(
-          liveTranscript: event.transcript,
-          editableTranscript: event.transcript,
+    _speechSub = stt
+        .startListening(language: state.language)
+        .listen(
+          (event) {
+            if (_submittedThisListen) return;
+            state = state.copyWith(
+              liveTranscript: event.transcript,
+              editableTranscript: event.transcript,
+            );
+            if (event.isFinal && event.transcript.trim().isNotEmpty) {
+              _submittedThisListen = true;
+              final spoken = event.transcript.trim();
+              state = state.copyWith(
+                liveTranscript: '',
+                editableTranscript: '',
+              );
+              _speechSub?.cancel();
+              submitTranscript(spoken);
+            }
+          },
+          onError: (Object error) {
+            if (_submittedThisListen) return;
+            state = state.copyWith(
+              status: VoiceStatus.error,
+              errorMessage: error.toString(),
+            );
+          },
+          onDone: () {
+            if (_submittedThisListen) return;
+            if (state.status == VoiceStatus.listening) {
+              final pendingSpeech = state.liveTranscript.trim();
+              if (pendingSpeech.isNotEmpty) {
+                _submittedThisListen = true;
+                state = state.copyWith(
+                  liveTranscript: '',
+                  editableTranscript: '',
+                );
+                submitTranscript(pendingSpeech);
+              } else {
+                state = state.copyWith(
+                  status: state.isOnline
+                      ? VoiceStatus.idle
+                      : VoiceStatus.offline,
+                );
+              }
+            }
+          },
         );
-        if (event.isFinal && event.transcript.trim().isNotEmpty) {
-          submitTranscript(event.transcript);
-        }
-      },
-      onError: (Object error) {
-        state = state.copyWith(
-          status: VoiceStatus.error,
-          errorMessage: 'Speech recognition failed: $error',
-        );
-      },
-    );
   }
 
   Future<void> stopListening() async {
-    await ref.read(speechRecognitionServiceProvider).stopListening();
+    final captured = state.liveTranscript.trim();
+    final alreadySubmitted = _submittedThisListen;
+    _submittedThisListen = true;
     await _speechSub?.cancel();
+    await ref.read(speechRecognitionServiceProvider).stopListening();
+    if (!alreadySubmitted &&
+        captured.isNotEmpty &&
+        state.status == VoiceStatus.listening) {
+      state = state.copyWith(liveTranscript: '', editableTranscript: '');
+      await submitTranscript(captured);
+      return;
+    }
     final nextStatus = state.pendingTransaction != null
         ? (state.pendingTransaction!.isReadyForConfirmation
-            ? VoiceStatus.confirmation
-            : VoiceStatus.clarification)
+              ? VoiceStatus.confirmation
+              : VoiceStatus.clarification)
         : (state.isOnline ? VoiceStatus.idle : VoiceStatus.offline);
     state = state.copyWith(status: nextStatus);
   }
@@ -192,10 +268,7 @@ class ConversationManager extends Notifier<ConversationSession> {
     state = state.copyWith(isEditingTranscript: editing);
   }
 
-  Future<void> submitTranscript(
-    String rawText, {
-    bool isEdited = false,
-  }) async {
+  Future<void> submitTranscript(String rawText, {bool isEdited = false}) async {
     final text = rawText.trim();
     if (text.isEmpty) {
       state = state.copyWith(
@@ -246,11 +319,36 @@ class ConversationManager extends Notifier<ConversationSession> {
     );
 
     // Handle active clarification follow-up only when we have a known intent
-    // missing specific fields (never trap an UNKNOWN utterance in clarification).
+    // missing specific fields — unless the user spoke a clear new query/command
+    // (such as "how much today sales" or "balance"), in which case run it cleanly.
     if (state.pendingTransaction != null &&
         state.clarificationQuestion != null &&
         state.pendingTransaction!.intent != VoiceIntent.unknown &&
         !state.pendingTransaction!.isReadyForConfirmation) {
+      final probeResult = await ref
+          .read(intentUnderstandingServiceProvider)
+          .understand(
+            IntentRequestContext(
+              transcript: text,
+              language: state.language,
+              sessionId: state.sessionId,
+              pendingTransaction: previousPending,
+            ),
+          );
+      final isFreshCompleteIntent =
+          probeResult.proposedTransaction.intent != VoiceIntent.unknown &&
+          probeResult.proposedTransaction.intent !=
+              state.pendingTransaction!.intent &&
+          (!probeResult.proposedTransaction.intent.isFinancialMutation ||
+              probeResult.proposedTransaction.isReadyForConfirmation);
+      if (isFreshCompleteIntent) {
+        await _evaluateProposal(
+          probeResult.proposedTransaction,
+          assistantHint: probeResult.userFacingResponse,
+        );
+        return;
+      }
+
       final updatedProposal = ref
           .read(clarificationServiceProvider)
           .applyClarificationAnswer(
@@ -310,7 +408,9 @@ class ConversationManager extends Notifier<ConversationSession> {
     if (pending == null) return;
 
     _appendTurn(TurnSpeaker.user, candidate.name, badgeText: 'Selected');
-    final updated = ref.read(clarificationServiceProvider).applyClarificationAnswer(
+    final updated = ref
+        .read(clarificationServiceProvider)
+        .applyClarificationAnswer(
           proposal: pending,
           answer: candidate.name,
           selectedCustomer: candidate,
@@ -336,11 +436,7 @@ class ConversationManager extends Notifier<ConversationSession> {
             language: state.language,
           );
 
-      _appendTurn(
-        TurnSpeaker.assistant,
-        question,
-        badgeText: 'Clarification',
-      );
+      _appendTurn(TurnSpeaker.assistant, question, badgeText: 'Clarification');
       state = state.copyWith(
         status: VoiceStatus.clarification,
         pendingTransaction: normalizedProposal,
@@ -349,17 +445,15 @@ class ConversationManager extends Notifier<ConversationSession> {
         clearConfirmationExpiry: true,
       );
       await _persistSession();
+      unawaited(_autoSpeakIfReady(question));
       return;
     }
 
     if (!proposal.intent.isFinancialMutation) {
-      final infoMsg = assistantHint ??
-          'Query intent "${proposal.intent.displayTitle}" recognized. Live shop ledger queries activate in Phase 6.';
-      _appendTurn(
-        TurnSpeaker.assistant,
-        infoMsg,
-        badgeText: 'Preview Query',
-      );
+      final infoMsg =
+          assistantHint ??
+          'Query "${proposal.intent.displayTitle}" recognized. Open or create a shop to read live shop figures.';
+      _appendTurn(TurnSpeaker.assistant, infoMsg, badgeText: 'Shop Query');
       state = state.copyWith(
         status: VoiceStatus.success,
         clearPendingTransaction: true,
@@ -368,17 +462,22 @@ class ConversationManager extends Notifier<ConversationSession> {
         clearConfirmationExpiry: true,
       );
       await _persistSession();
+      unawaited(_autoSpeakIfReady(infoMsg));
       return;
     }
 
-    final confirmPrompt = VoicePhraseDictionary.confirmTransactionPrompt(
-      language: state.language,
-      actionLabel: proposal.intent.displayTitle,
-      formattedAmount: proposal.formattedAmount,
-      customerName: proposal.customerName,
-    );
-    final expiresAt =
-        ref.read(transactionConfirmationServiceProvider).computeExpiry();
+    final confirmPrompt =
+        (proposal.actionSummary != null && proposal.actionSummary!.isNotEmpty)
+        ? proposal.actionSummary!
+        : VoicePhraseDictionary.confirmTransactionPrompt(
+            language: state.language,
+            actionLabel: proposal.intent.displayTitle,
+            formattedAmount: proposal.formattedAmount,
+            customerName: proposal.customerName,
+          );
+    final expiresAt = ref
+        .read(transactionConfirmationServiceProvider)
+        .computeExpiry();
 
     _appendTurn(
       TurnSpeaker.assistant,
@@ -394,6 +493,7 @@ class ConversationManager extends Notifier<ConversationSession> {
       confirmationExpiresAt: expiresAt,
     );
     await _persistSession();
+    unawaited(_autoSpeakIfReady(confirmPrompt));
   }
 
   Future<void> confirmPendingTransaction() async {
@@ -415,8 +515,9 @@ class ConversationManager extends Notifier<ConversationSession> {
       return;
     }
 
-    final validation =
-        ref.read(transactionValidationServiceProvider).validate(pending);
+    final validation = ref
+        .read(transactionValidationServiceProvider)
+        .validate(pending);
     if (!validation.isValid) {
       state = state.copyWith(
         status: VoiceStatus.error,
@@ -425,10 +526,7 @@ class ConversationManager extends Notifier<ConversationSession> {
       return;
     }
 
-    state = state.copyWith(
-      status: VoiceStatus.saving,
-      clearErrorMessage: true,
-    );
+    state = state.copyWith(status: VoiceStatus.saving, clearErrorMessage: true);
 
     try {
       final receipt = await ref
@@ -438,7 +536,9 @@ class ConversationManager extends Notifier<ConversationSession> {
       _appendTurn(
         TurnSpeaker.assistant,
         receipt.message,
-        badgeText: receipt.isCloudPersisted ? 'Saved' : 'Preview Draft',
+        badgeText: receipt.isCloudPersisted
+            ? 'Cloud Saved'
+            : (pending.isPreviewOnly ? 'Demo Preview' : 'Saved Locally'),
       );
 
       state = state.copyWith(
@@ -449,6 +549,7 @@ class ConversationManager extends Notifier<ConversationSession> {
         clearConfirmationExpiry: true,
       );
       await _persistSession();
+      unawaited(_autoSpeakIfReady(receipt.message));
     } catch (error) {
       state = state.copyWith(
         status: VoiceStatus.error,
@@ -472,7 +573,8 @@ class ConversationManager extends Notifier<ConversationSession> {
   }
 
   Future<void> _expireConfirmation() async {
-    const msg = 'Confirmation timed out for safety. Please review or speak again.';
+    const msg =
+        'Confirmation timed out for safety. Please review or speak again.';
     _appendTurn(TurnSpeaker.system, msg, badgeText: 'Expired');
     state = state.copyWith(
       status: state.isOnline ? VoiceStatus.idle : VoiceStatus.offline,
@@ -484,6 +586,20 @@ class ConversationManager extends Notifier<ConversationSession> {
     await _persistSession();
   }
 
+  Future<void> speakAnnouncement(String message) => _autoSpeakIfReady(message);
+
+  Future<void> _autoSpeakIfReady(String message) async {
+    if (!ref.read(autoSpeakEnabledProvider) || message.trim().isEmpty) return;
+    try {
+      final tts = ref.read(textToSpeechServiceProvider);
+      final availability = await tts.checkAvailability(state.language);
+      if (!availability.isReady) return;
+      await tts.speak(text: message, language: state.language);
+    } catch (_) {
+      // Auto-speak is best-effort and must never disrupt UI state.
+    }
+  }
+
   Future<void> replayLastResponse() async {
     final message = state.lastAssistantMessage;
     if (message == null || message.isEmpty) return;
@@ -491,9 +607,7 @@ class ConversationManager extends Notifier<ConversationSession> {
     final tts = ref.read(textToSpeechServiceProvider);
     final availability = await tts.checkAvailability(state.language);
     if (!availability.isReady) {
-      state = state.copyWith(
-        errorMessage: availability.message,
-      );
+      state = state.copyWith(errorMessage: availability.message);
       return;
     }
 
@@ -540,4 +654,3 @@ class ConversationManager extends Notifier<ConversationSession> {
     await ref.read(voiceSessionRepositoryProvider).saveSessionSnapshot(state);
   }
 }
-

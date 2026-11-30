@@ -5,6 +5,8 @@ enum VoiceIntent {
   recordSale('RECORD_SALE', 'Cash Sale', true),
   recordCreditSale('RECORD_CREDIT_SALE', 'Udhaar / Credit Sale', true),
   recordPurchase('RECORD_PURCHASE', 'Stock Purchase', true),
+  updateProductPrice('UPDATE_PRODUCT_PRICE', 'Update Price', true),
+  updateProductStock('UPDATE_PRODUCT_STOCK', 'Update Stock', true),
   recordExpense('RECORD_EXPENSE', 'Shop Expense', true),
   recordPaymentReceived('RECORD_PAYMENT_RECEIVED', 'Payment Received', true),
   recordSupplierPayment('RECORD_SUPPLIER_PAYMENT', 'Supplier Payment', true),
@@ -15,7 +17,11 @@ enum VoiceIntent {
   checkLowStock('CHECK_LOW_STOCK', 'Low Stock Alert', false),
   checkExpenses('CHECK_EXPENSES', 'Expenses Summary', false),
   checkProfit('CHECK_PROFIT', 'Profit Summary', false),
-  showTransactionHistory('SHOW_TRANSACTION_HISTORY', 'Transaction History', false),
+  showTransactionHistory(
+    'SHOW_TRANSACTION_HISTORY',
+    'Transaction History',
+    false,
+  ),
   unknown('UNKNOWN', 'Unclear Request', false);
 
   const VoiceIntent(this.wireName, this.displayTitle, this.isFinancialMutation);
@@ -24,9 +30,30 @@ enum VoiceIntent {
   final String displayTitle;
   final bool isFinancialMutation;
 
+  bool get requiresRupeeAmount =>
+      isFinancialMutation && this != VoiceIntent.updateProductStock;
+
   static VoiceIntent fromWireName(String value) {
+    final normalized = value.trim().toUpperCase();
+    const aliases = <String, VoiceIntent>{
+      'CREATE_SALE': VoiceIntent.recordSale,
+      'CREATE_CREDIT_SALE': VoiceIntent.recordCreditSale,
+      'RECEIVE_CUSTOMER_PAYMENT': VoiceIntent.recordPaymentReceived,
+      'CREATE_EXPENSE': VoiceIntent.recordExpense,
+      'CREATE_PURCHASE': VoiceIntent.recordPurchase,
+      'UPDATE_STOCK': VoiceIntent.updateProductStock,
+      'ADD_STOCK': VoiceIntent.updateProductStock,
+      'UPDATE_PRICE': VoiceIntent.updateProductPrice,
+      'GET_CUSTOMER_BALANCE': VoiceIntent.checkCustomerBalance,
+      'GET_DAILY_SALES': VoiceIntent.checkTodaySales,
+      'GET_STOCK_STATUS': VoiceIntent.checkStock,
+      'UNKNOWN_INTENT': VoiceIntent.unknown,
+    };
+    if (aliases.containsKey(normalized)) {
+      return aliases[normalized]!;
+    }
     return VoiceIntent.values.firstWhere(
-      (intent) => intent.wireName == value,
+      (intent) => intent.wireName == normalized,
       orElse: () => VoiceIntent.unknown,
     );
   }
@@ -65,11 +92,7 @@ String _formatIndianDigits(int value) {
 
 /// Line item extracted from natural speech.
 class TransactionItem {
-  const TransactionItem({
-    required this.name,
-    this.quantity,
-    this.unit,
-  });
+  const TransactionItem({required this.name, this.quantity, this.unit});
 
   final String name;
   final double? quantity;
@@ -120,6 +143,7 @@ class ProposedTransaction {
     this.requiresConfirmation = true,
     this.isPreviewOnly = true,
     this.expiresAt,
+    this.actionSummary,
   });
 
   final String idempotencyKey;
@@ -137,17 +161,26 @@ class ProposedTransaction {
   final bool requiresConfirmation;
   final bool isPreviewOnly;
   final DateTime? expiresAt;
+  final String? actionSummary;
 
   bool get hasMissingFields => missingFields.isNotEmpty;
-  bool get hasAmbiguousCustomer => candidateCustomers.length > 1 && customerId == null;
+  bool get hasAmbiguousCustomer =>
+      candidateCustomers.length > 1 && customerId == null;
   bool get isReadyForConfirmation =>
       intent != VoiceIntent.unknown &&
       !hasMissingFields &&
       !hasAmbiguousCustomer &&
-      (!intent.isFinancialMutation || (amountPaise != null && amountPaise! > 0));
+      (!intent.requiresRupeeAmount ||
+          (amountPaise != null && amountPaise! > 0));
 
-  String get formattedAmount =>
-      amountPaise != null ? formatInrFromPaise(amountPaise!) : 'Amount pending';
+  String get formattedAmount {
+    if (amountPaise != null) return formatInrFromPaise(amountPaise!);
+    if (intent == VoiceIntent.updateProductStock && items.isNotEmpty) {
+      final qty = items.first.formattedQuantity;
+      return qty.isNotEmpty ? qty : 'Stock Update';
+    }
+    return 'Amount pending';
+  }
 
   ProposedTransaction copyWith({
     String? idempotencyKey,
@@ -165,6 +198,7 @@ class ProposedTransaction {
     bool? requiresConfirmation,
     bool? isPreviewOnly,
     DateTime? expiresAt,
+    String? actionSummary,
   }) {
     return ProposedTransaction(
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
@@ -182,6 +216,7 @@ class ProposedTransaction {
       requiresConfirmation: requiresConfirmation ?? this.requiresConfirmation,
       isPreviewOnly: isPreviewOnly ?? this.isPreviewOnly,
       expiresAt: expiresAt ?? this.expiresAt,
+      actionSummary: actionSummary ?? this.actionSummary,
     );
   }
 }
@@ -200,4 +235,3 @@ class IntentParseResult {
   final String? clarificationQuestion;
   final bool isFromLocalPreview;
 }
-

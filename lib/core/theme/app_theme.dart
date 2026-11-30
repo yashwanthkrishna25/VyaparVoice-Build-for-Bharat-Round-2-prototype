@@ -1,117 +1,111 @@
 import 'package:flutter/material.dart';
 
-/// VyaparVoice official brand palette and Material 3 theme configuration.
-class VyaparColors {
-  VyaparColors._();
+import '../../app/theme/design_tokens.dart';
 
-  static const Color forestEmerald = Color(0xFF145A46);
-  static const Color forestEmeraldDark = Color(0xFF0E4132);
-  static const Color warmIvory = Color(0xFFF7F5EC);
-  static const Color softMint = Color(0xFFDCEFE6);
-  static const Color softMintLight = Color(0xFFEEF7F2);
-  static const Color charcoal = Color(0xFF1F2933);
-  static const Color slateMuted = Color(0xFF52606D);
-  static const Color harvestAmber = Color(0xFFE6A23C);
-  static const Color amberSurface = Color(0xFFFFF6E5);
-  static const Color successGreen = Color(0xFF238653);
-  static const Color successSurface = Color(0xFFE6F6ED);
-  static const Color errorRed = Color(0xFFC83E45);
-  static const Color errorSurface = Color(0xFFFDECEC);
-  static const Color cardBorder = Color(0xFFE2E6DC);
-  static const Color pureWhite = Color(0xFFFFFFFF);
-}
+export '../../app/theme/design_tokens.dart';
 
 class VyaparTheme {
   VyaparTheme._();
 
   static ThemeData light() {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: VyaparColors.forestEmerald,
+      seedColor: VyaparColors.deepTeal,
       brightness: Brightness.light,
-      primary: VyaparColors.forestEmerald,
-      onPrimary: Colors.white,
-      secondary: VyaparColors.harvestAmber,
-      onSecondary: VyaparColors.charcoal,
-      surface: VyaparColors.warmIvory,
+      primary: VyaparColors.deepTeal,
+      onPrimary: VyaparColors.white,
+      secondary: VyaparColors.tangerineOrange,
+      onSecondary: VyaparColors.white,
+      surface: VyaparColors.softCream,
       onSurface: VyaparColors.charcoal,
-      error: VyaparColors.errorRed,
-      onError: Colors.white,
-      primaryContainer: VyaparColors.softMint,
-      onPrimaryContainer: VyaparColors.forestEmeraldDark,
+      error: VyaparColors.error,
+      onError: VyaparColors.white,
+      primaryContainer: VyaparColors.lightAqua,
+      onPrimaryContainer: VyaparColors.darkTeal,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: VyaparColors.warmIvory,
+      scaffoldBackgroundColor: VyaparColors.softCream,
       appBarTheme: const AppBarTheme(
-        backgroundColor: VyaparColors.warmIvory,
-        foregroundColor: VyaparColors.charcoal,
+        backgroundColor: VyaparColors.deepTeal,
+        foregroundColor: VyaparColors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
       ),
       cardTheme: CardThemeData(
-        color: VyaparColors.pureWhite,
+        color: VyaparColors.white,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: VyaparColors.cardBorder, width: 1),
+          borderRadius: BorderRadius.circular(VyaparRadius.lg),
+          side: const BorderSide(color: VyaparColors.borderLight, width: 1),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: VyaparColors.forestEmerald,
-          foregroundColor: Colors.white,
+          backgroundColor: VyaparColors.tangerineOrange,
+          foregroundColor: VyaparColors.white,
           minimumSize: const Size(120, 52),
+          elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(VyaparRadius.md),
           ),
           textStyle: const TextStyle(
-            fontSize: 16,
+            fontSize: 15.5,
             fontWeight: FontWeight.w700,
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: VyaparColors.charcoal,
-          minimumSize: const Size(100, 52),
-          side: const BorderSide(color: VyaparColors.cardBorder, width: 1.5),
+          foregroundColor: VyaparColors.deepTeal,
+          minimumSize: const Size(100, 48),
+          side: const BorderSide(color: VyaparColors.borderLight, width: 1.4),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(VyaparRadius.md),
           ),
           textStyle: const TextStyle(
-            fontSize: 15,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: VyaparColors.pureWhite,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        fillColor: VyaparColors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: VyaparColors.cardBorder),
+          borderRadius: BorderRadius.circular(VyaparRadius.md),
+          borderSide: const BorderSide(color: VyaparColors.borderLight),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: VyaparColors.cardBorder),
+          borderRadius: BorderRadius.circular(VyaparRadius.md),
+          borderSide: const BorderSide(color: VyaparColors.borderLight),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
-            color: VyaparColors.forestEmerald,
-            width: 2,
-          ),
+          borderRadius: BorderRadius.circular(VyaparRadius.md),
+          borderSide: const BorderSide(color: VyaparColors.deepTeal, width: 2),
         ),
       ),
       textTheme: const TextTheme(
+        headlineMedium: TextStyle(
+          color: VyaparColors.charcoal,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.5,
+        ),
         headlineSmall: TextStyle(
           color: VyaparColors.charcoal,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.3,
+        ),
+        titleLarge: TextStyle(
+          color: VyaparColors.charcoal,
+          fontWeight: FontWeight.w800,
         ),
         titleMedium: TextStyle(
           color: VyaparColors.charcoal,
@@ -119,16 +113,15 @@ class VyaparTheme {
         ),
         bodyLarge: TextStyle(
           color: VyaparColors.charcoal,
-          fontSize: 16,
+          fontSize: 15.5,
           height: 1.4,
         ),
         bodyMedium: TextStyle(
           color: VyaparColors.slateMuted,
-          fontSize: 14,
+          fontSize: 13.5,
           height: 1.4,
         ),
       ),
     );
   }
 }
-

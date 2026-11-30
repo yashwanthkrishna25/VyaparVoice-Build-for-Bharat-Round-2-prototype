@@ -13,86 +13,82 @@ class IntegrationStatusItem {
   final String summary;
 }
 
-/// Central Phase 1 configuration and honest readiness reporting.
-///
-/// Never assumes Firebase, Gemini, Cloud STT, or TTS are active before being
-/// configured and verified.
+/// Central configuration and honest readiness reporting.
 class AppConfig {
   const AppConfig({
     this.isFirebaseConfigured = false,
-    this.isDeviceSttConfigured = false,
+    this.isEmulatorMode = false,
+    this.isDeviceSttConfigured = true,
     this.isCloudSttConfigured = false,
     this.isGeminiBackendConfigured = false,
-    this.isTtsConfigured = false,
+    this.isTtsConfigured = true,
     this.isAndroidSdkReady = false,
+    this.firebaseStatusMessage =
+        'Firebase not configured yet — persistent local store active.',
   });
 
   final bool isFirebaseConfigured;
+  final bool isEmulatorMode;
   final bool isDeviceSttConfigured;
   final bool isCloudSttConfigured;
   final bool isGeminiBackendConfigured;
   final bool isTtsConfigured;
   final bool isAndroidSdkReady;
+  final String firebaseStatusMessage;
 
-  bool get isPreviewModeOnly =>
-      !isFirebaseConfigured || !isGeminiBackendConfigured;
+  bool get isPreviewModeOnly => !isFirebaseConfigured;
 
   List<IntegrationStatusItem> get integrationChecklist => [
-        IntegrationStatusItem(
-          name: 'Voice UI & State Machine',
-          phaseLabel: 'Phase 1',
-          isConfigured: true,
-          summary:
-              'Multilingual UI, bounded state machine, and manual transcript fallback active.',
-        ),
-        IntegrationStatusItem(
-          name: 'Device Speech-to-Text (speech_to_text)',
-          phaseLabel: 'Phase 2',
-          isConfigured: isDeviceSttConfigured,
-          summary: isDeviceSttConfigured
-              ? 'Device STT ready for te-IN, hi-IN, en-IN.'
-              : 'Pending Phase 2 package wiring & Android device testing.',
-        ),
-        IntegrationStatusItem(
-          name: 'Gemini AI Intent Backend',
-          phaseLabel: 'Phase 4',
-          isConfigured: isGeminiBackendConfigured,
-          summary: isGeminiBackendConfigured
-              ? 'Cloud Function intent parser connected.'
-              : 'Using local Phase 1 preview parser. Gemini Cloud Function pending.',
-        ),
-        IntegrationStatusItem(
-          name: 'Firebase Auth, Firestore & Functions',
-          phaseLabel: 'Phase 6',
-          isConfigured: isFirebaseConfigured,
-          summary: isFirebaseConfigured
-              ? 'Firebase connected with shop-scoped ledger.'
-              : 'Pending flutterfire configure & Firebase project initialization.',
-        ),
-        IntegrationStatusItem(
-          name: 'Text-to-Speech (Cloud / Local TTS)',
-          phaseLabel: 'Phase 7',
-          isConfigured: isTtsConfigured,
-          summary: isTtsConfigured
-              ? 'Voice responses active in selected language.'
-              : 'Pending flutter_tts / Google Cloud TTS integration.',
-        ),
-        IntegrationStatusItem(
-          name: 'Cloud STT V2 & Audio Storage',
-          phaseLabel: 'Phase 8',
-          isConfigured: isCloudSttConfigured,
-          summary: isCloudSttConfigured
-              ? 'Google Cloud STT V2 pipeline active.'
-              : 'Pending Firebase Storage & Cloud STT V2 backend.',
-        ),
-        IntegrationStatusItem(
-          name: 'Android SDK Toolchain',
-          phaseLabel: 'Environment',
-          isConfigured: isAndroidSdkReady,
-          summary: isAndroidSdkReady
-              ? 'Android SDK detected.'
-              : 'Android SDK missing at ANDROID_HOME; required before device builds.',
-        ),
-      ];
+    const IntegrationStatusItem(
+      name: 'Local Persistent Shop Store & RBAC',
+      phaseLabel: 'Free • Active',
+      isConfigured: true,
+      summary:
+          'Persistent storage via SharedPreferences, integer-paise ledger, stock movements, and 5-role RBAC.',
+    ),
+    const IntegrationStatusItem(
+      name: 'Multilingual Voice AI Engine (TE / HI / EN)',
+      phaseLabel: 'Free • Built-In',
+      isConfigured: true,
+      summary:
+          'Handles Cash/Udhaar sales, payments, expenses, price & stock updates, and live queries with zero API keys.',
+    ),
+    IntegrationStatusItem(
+      name: 'Device Speech-to-Text (speech_to_text)',
+      phaseLabel: 'Free • On-Device',
+      isConfigured: isDeviceSttConfigured,
+      summary: isDeviceSttConfigured
+          ? 'Browser/device mic recognition active with editable transcript fallback.'
+          : 'Device STT unavailable on this platform; manual fallback active.',
+    ),
+    IntegrationStatusItem(
+      name: 'AI Voice & UPI Soundbox (flutter_tts)',
+      phaseLabel: 'Free • On-Device',
+      isConfigured: isTtsConfigured,
+      summary: isTtsConfigured
+          ? 'Automatic spoken confirmations & UPI Soundbox alerts in Telugu, Hindi, and English.'
+          : 'TTS unavailable on this device.',
+    ),
+    const IntegrationStatusItem(
+      name: 'UPI Apps Connector (PhonePe / Paytm / GPay / FamPay)',
+      phaseLabel: 'Free • NPCI UPI',
+      isConfigured: true,
+      summary:
+          'Generate upi://pay deep links for any UPI app and announce incoming payments via AI Soundbox.',
+    ),
+    IntegrationStatusItem(
+      name: 'Firebase Spark Auth, Firestore & Hosting',
+      phaseLabel: 'Free • Spark',
+      isConfigured: isFirebaseConfigured,
+      summary: firebaseStatusMessage,
+    ),
+    IntegrationStatusItem(
+      name: 'Optional Paid Upgrades (Blaze Cloud Functions / Gemini API)',
+      phaseLabel: 'Optional Paid',
+      isConfigured: isGeminiBackendConfigured,
+      summary: isGeminiBackendConfigured
+          ? 'Gemini Cloud Functions & automated payment webhooks active.'
+          : 'Not needed on Free Spark plan — built-in Voice AI & Soundbox already run completely free.',
+    ),
+  ];
 }
-

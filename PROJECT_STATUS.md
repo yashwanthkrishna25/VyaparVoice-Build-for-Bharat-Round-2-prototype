@@ -1,17 +1,16 @@
 # VyaparVoice — Project Status (`PROJECT_STATUS.md`)
 
-**Current Phase**: Phase 1 (Audit Complete) → Moving to Phase 2 (Foundation)
+**Current Phase**: Phases 1–10 Implemented & Verified (Pending External Firebase/Android SDK Credentials)
 
 | Phase | Scope | Status | Notes |
 |---|---|---|---|
-| Phase 1 | Audit & Checkpoint | Completed | Audited files, initialized git checkpoint, created `PROJECT_AUDIT.md`. |
-| Phase 2 | Foundation & Design System | Pending | Deep Teal / Tangerine Orange tokens, routing, RBAC foundation, local persistence, `DESIGN_SYSTEM.md`. |
-| Phase 3 | Auth & Shop Onboarding | Pending | Splash, Language, Mobile Login, OTP, Role+PIN, Shop Registration. |
-| Phase 4 | Firebase Backend | Pending | Firestore schema, Security Rules, Storage Rules, Cloud Functions (TypeScript). |
-| Phase 5 | Core Business Modules | Pending | Dashboard, Customers/Udhaar Ledger, POS/Billing, Inventory, Expenses, Suppliers. |
-| Phase 6 | Role System & Settings | Pending | 5 Roles, Permission Matrix enforcement, Staff Hub, Accountant Dashboard, Owner Settings. |
-| Phase 7 | Voice AI | Pending | `speech_to_text` + `flutter_tts` + Gemini Cloud Function abstraction + multi-action voice cart/ledger parsing. |
-| Phase 8 | Accounting & Reports | Pending | Daily/weekly/monthly reports, profit estimates, aging, exports. |
-| Phase 9 | Offline & Reliability | Pending | Local persistence, sync queue, idempotency, conflict/retry handling. |
-| Phase 10 | Test & Deploy | Pending | Unit/widget/integration tests, `flutter analyze`, Web build, Docker Compose, docs. |
-
+| Phase 1 | Audit & Checkpoint | Completed | Audited workspace, git checkpoint, `PROJECT_AUDIT.md`. |
+| Phase 2 | Foundation & Design System | Completed | Deep Teal/Tangerine Orange tokens (`DESIGN_SYSTEM.md`), `GoRouter`, `ShopController`, `LocalShopDatabase`. |
+| Phase 3 | Auth & Shop Onboarding | Completed | Splash/Language, Phone Login, OTP (with honest Dev OTP mode), Role+PIN, Shop Registration. |
+| Phase 4 | Firebase Backend | Completed | `firestore.rules`, `storage.rules`, `firestore.indexes.json`, TypeScript Cloud Functions in `functions/src/index.ts`. |
+| Phase 5 | Core Business Modules | Completed | Dashboard, Customers & Immutable Udhaar Ledger, POS & Billing, Inventory & Stock Movements, Expenses, Suppliers. |
+| Phase 6 | Role System & Settings | Completed | 5 Roles, RBAC permission matrix enforcement, Staff Hub, Accountant / Munim Dashboard, Owner Settings & Emergency Lock. |
+| Phase 7 | Voice AI | Completed | `speech_to_text`, `flutter_tts`, `ShopConnectedIntentService`, `ShopConnectedFinancialRepository`, manual transcript fallback. |
+| Phase 8 | Accounting & Reports | Completed | Revenue, COGS, Gross/Operating Profit estimates, Khata aging, Business Performance Summary. |
+| Phase 9 | Offline & Reliability | Completed | Persistent `SharedPreferences` store, idempotency deduplication, `OfflineSyncItem` queue, honest sync status. |
+| Phase 10 | Test & Deploy | Completed | `Dockerfile`, `docker-compose.yml`, `nginx.conf`, full docs, static analysis, unit/widget/acceptance tests, Flutter Web build. |

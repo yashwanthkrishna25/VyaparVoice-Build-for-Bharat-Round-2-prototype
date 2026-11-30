@@ -45,7 +45,9 @@ class LanguageSelectorBar extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                     boxShadow: [
                       BoxShadow(
-                        color: VyaparColors.forestEmerald.withValues(alpha: 0.24),
+                        color: VyaparColors.forestEmerald.withValues(
+                          alpha: 0.24,
+                        ),
                         blurRadius: 10,
                         offset: const Offset(0, 3),
                       ),
@@ -107,4 +109,3 @@ class LanguageSelectorBar extends StatelessWidget {
     );
   }
 }
-

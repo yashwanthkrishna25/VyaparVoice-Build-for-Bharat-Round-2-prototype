@@ -36,4 +36,3 @@ abstract class SpeechRecognitionService {
 
   Future<void> cancelListening();
 }
-

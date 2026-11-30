@@ -90,7 +90,9 @@ class DefaultClarificationService implements ClarificationService {
     }
 
     if (proposal.missingFields.contains('quantity')) {
-      final item = proposal.items.isNotEmpty ? proposal.items.first.name : 'item';
+      final item = proposal.items.isNotEmpty
+          ? proposal.items.first.name
+          : 'item';
       switch (language) {
         case VoiceLanguage.telugu:
           return '$item ఎంత పరిమాణంలో (quantity) ఉందో చెప్పండి?';
@@ -147,6 +149,27 @@ class DefaultClarificationService implements ClarificationService {
       }
     }
 
+    // Extract quantity if missing (e.g. for stock updates).
+    if (updated.missingFields.contains('quantity')) {
+      final qtyMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(trimmed);
+      final qty = double.tryParse(qtyMatch?.group(1) ?? '');
+      if (qty != null && qty > 0) {
+        final missing = List<String>.from(updated.missingFields)
+          ..remove('quantity');
+        final nextItems = updated.items.isNotEmpty
+            ? [
+                TransactionItem(
+                  name: updated.items.first.name,
+                  quantity: qty,
+                  unit: updated.items.first.unit,
+                ),
+                ...updated.items.skip(1),
+              ]
+            : [TransactionItem(name: 'Item', quantity: qty)];
+        updated = updated.copyWith(items: nextItems, missingFields: missing);
+      }
+    }
+
     // Extract customer name if missing.
     if (updated.missingFields.contains('customer_name')) {
       final missing = List<String>.from(updated.missingFields)
@@ -178,7 +201,7 @@ class DefaultTransactionValidationService
       errors.add('Intent could not be determined safely.');
     }
 
-    if (proposal.intent.isFinancialMutation) {
+    if (proposal.intent.requiresRupeeAmount) {
       if (proposal.amountPaise == null || proposal.amountPaise! <= 0) {
         if (!missing.contains('amount_paise')) {
           missing.add('amount_paise');
@@ -187,9 +210,21 @@ class DefaultTransactionValidationService
       }
     }
 
-    final needsCustomer = proposal.intent == VoiceIntent.recordCreditSale ||
-        proposal.intent == VoiceIntent.recordPaymentReceived ||
-        proposal.intent == VoiceIntent.checkCustomerBalance;
+    if (proposal.intent == VoiceIntent.updateProductStock) {
+      final qty = proposal.items.isNotEmpty
+          ? proposal.items.first.quantity
+          : null;
+      if (qty == null || qty <= 0) {
+        if (!missing.contains('quantity')) {
+          missing.add('quantity');
+        }
+        errors.add('Quantity is required for stock update.');
+      }
+    }
+
+    final needsCustomer =
+        proposal.intent == VoiceIntent.recordCreditSale ||
+        proposal.intent == VoiceIntent.recordPaymentReceived;
 
     if (needsCustomer &&
         (proposal.customerName == null ||
@@ -319,13 +354,17 @@ class Phase1PreviewIntentService implements IntentUnderstandingService {
     final customerMatch = _extractCustomer(text, lower);
     final missingFields = <String>[];
 
-    if (intent.isFinancialMutation && amountPaise == null) {
+    if (intent.requiresRupeeAmount && amountPaise == null) {
       missingFields.add('amount_paise');
     }
+    if (intent == VoiceIntent.updateProductStock &&
+        (items.isEmpty || (items.first.quantity ?? 0) <= 0)) {
+      missingFields.add('quantity');
+    }
 
-    final needsCustomer = intent == VoiceIntent.recordCreditSale ||
-        intent == VoiceIntent.recordPaymentReceived ||
-        intent == VoiceIntent.checkCustomerBalance;
+    final needsCustomer =
+        intent == VoiceIntent.recordCreditSale ||
+        intent == VoiceIntent.recordPaymentReceived;
 
     String? customerName = customerMatch.name;
     String? customerId;
@@ -333,8 +372,9 @@ class Phase1PreviewIntentService implements IntentUnderstandingService {
 
     if (customerName != null) {
       candidates = _previewDirectory
-          .where((c) =>
-              c.name.toLowerCase().contains(customerName!.toLowerCase()))
+          .where(
+            (c) => c.name.toLowerCase().contains(customerName!.toLowerCase()),
+          )
           .toList();
       if (candidates.length == 1) {
         customerId = candidates.first.id;
@@ -379,17 +419,148 @@ class Phase1PreviewIntentService implements IntentUnderstandingService {
   }
 
   VoiceIntent _detectIntent(String lower, String original) {
+    // 1. Query intents (check specific reports/balances before mutations)
+    if (lower.contains('profit') ||
+        lower.contains('munafa') ||
+        original.contains('लाभ') ||
+        original.contains('मुनाफा') ||
+        original.contains('లాభం')) {
+      return VoiceIntent.checkProfit;
+    }
+
+    if (lower.contains('history') ||
+        lower.contains('recent bills') ||
+        original.contains('ఇతిహాసం') ||
+        original.contains('ताज़ा बिल') ||
+        original.contains('इतिहास')) {
+      return VoiceIntent.showTransactionHistory;
+    }
+
+    if (lower.contains('price') ||
+        lower.contains('rate') ||
+        lower.contains('daam') ||
+        lower.contains('dam') ||
+        lower.contains('bhav') ||
+        original.contains('ధర') ||
+        original.contains('రేటు') ||
+        original.contains('दाम') ||
+        original.contains('भाव') ||
+        original.contains('रेट') ||
+        original.contains('कीमत')) {
+      return VoiceIntent.updateProductPrice;
+    }
+
+    if ((lower.contains('stock') ||
+            original.contains('స్టాక్') ||
+            original.contains('स्टॉक')) &&
+        (lower.contains('add') ||
+            lower.contains('update') ||
+            lower.contains('badha') ||
+            lower.contains('set') ||
+            lower.contains('reduce') ||
+            lower.contains('remove') ||
+            lower.contains('minus') ||
+            lower.contains('kam') ||
+            original.contains('యాడ్') ||
+            original.contains('పెంచు') ||
+            original.contains('మార్చు') ||
+            original.contains('తగ్గించు') ||
+            original.contains('जोड़') ||
+            original.contains('बढ़ा') ||
+            original.contains('कम कर') ||
+            _extractAmountPaise(original) != null ||
+            RegExp(r'\b\d+(?:\.\d+)?\b').hasMatch(lower))) {
+      return VoiceIntent.updateProductStock;
+    }
+
+    if (lower.contains('low stock') ||
+        lower.contains('running low') ||
+        lower.contains('restock') ||
+        lower.contains('kam ho') ||
+        lower.contains('thakkuva stock') ||
+        original.contains('తక్కువ స్టాక్') ||
+        original.contains('कम स्टॉक') ||
+        original.contains('खत्म होने')) {
+      return VoiceIntent.checkLowStock;
+    }
+
+    if (lower.contains('stock') ||
+        original.contains('స్టాక్') ||
+        original.contains('स्टॉक')) {
+      if (lower.contains('purchase') ||
+          lower.contains('kharida') ||
+          original.contains('కొన్నాను') ||
+          original.contains('खरीदा')) {
+        return VoiceIntent.recordPurchase;
+      }
+      return VoiceIntent.checkStock;
+    }
+
+    if (((lower.contains('today') ||
+                lower.contains('todays') ||
+                lower.contains("today's") ||
+                lower.contains('how much') ||
+                lower.contains('total') ||
+                lower.contains('aaj') ||
+                lower.contains('bikri') ||
+                lower.contains('check') ||
+                lower.contains('show') ||
+                lower.contains('tell')) &&
+            (lower.contains('sale') ||
+                lower.contains('sales') ||
+                lower.contains('bikri') ||
+                lower.contains('hisab')) &&
+            !lower.contains('sold') &&
+            _extractAmountPaise(original) == null) ||
+        lower.contains('aaj ki total sale') ||
+        lower.contains('aaj ka hisab') ||
+        lower.contains('what are today') ||
+        original.contains('आज की कुल बिक्री') ||
+        original.contains('आज की सेल') ||
+        original.contains('నేటి మొత్తం అమ్మకాలు') ||
+        original.contains('ఈరోజు అమ్మకాలు') ||
+        original.contains('ఈ రోజు సేల్')) {
+      return VoiceIntent.checkTodaySales;
+    }
+
+    if (lower.contains('owe') ||
+        lower.contains('kitna') ||
+        lower.contains('balance') ||
+        lower.contains('entha') ||
+        lower.contains('baki') ||
+        lower.contains('baaki') ||
+        original.contains('ఎంత') ||
+        original.contains('బ్యాలెన్స్') ||
+        original.contains('कितना') ||
+        original.contains('बकाया') ||
+        original.contains('बैलेंस')) {
+      if (lower.contains('supplier') ||
+          original.contains('సప్లయర్') ||
+          original.contains('सप्लायर')) {
+        return VoiceIntent.checkSupplierBalance;
+      }
+      if (lower.contains('udhaar') ||
+          lower.contains('udhar') ||
+          lower.contains('owe') ||
+          lower.contains('balance') ||
+          lower.contains('baki') ||
+          lower.contains('baaki') ||
+          original.contains('ఉధార్') ||
+          original.contains('उधार') ||
+          original.contains('బాకీ') ||
+          original.contains('బ్యాలెన్స్') ||
+          original.contains('बैलेंस') ||
+          _extractCustomer(original, lower).name != null) {
+        return VoiceIntent.checkCustomerBalance;
+      }
+    }
+
+    // 2. Financial mutations
     if (lower.contains('udhaar') ||
         lower.contains('udhar') ||
         lower.contains('credit') ||
         original.contains('ఉధార్') ||
         original.contains('उधार')) {
-      if (lower.contains('kitna') ||
-          lower.contains('balance') ||
-          lower.contains('entha') ||
-          original.contains('ఎంత')) {
-        return VoiceIntent.checkCustomerBalance;
-      }
       return VoiceIntent.recordCreditSale;
     }
 
@@ -399,13 +570,17 @@ class Phase1PreviewIntentService implements IntentUnderstandingService {
         lower.contains('received') ||
         lower.contains('payment') ||
         original.contains('ఇచ్చారు') ||
-        original.contains('दिए')) {
+        original.contains('చెల్లించారు') ||
+        original.contains('दिए') ||
+        original.contains('जमा')) {
       return VoiceIntent.recordPaymentReceived;
     }
 
     if (lower.contains('expense') ||
         lower.contains('kharcha') ||
         lower.contains('transport') ||
+        lower.contains('rent') ||
+        lower.contains('electricity') ||
         original.contains('ఖర్చు') ||
         original.contains('खर्च')) {
       return VoiceIntent.recordExpense;
@@ -413,27 +588,20 @@ class Phase1PreviewIntentService implements IntentUnderstandingService {
 
     if (lower.contains('purchase') ||
         lower.contains('kharida') ||
-        lower.contains('supplier')) {
+        lower.contains('supplier') ||
+        original.contains('కొన్నాను') ||
+        original.contains('खरीदा')) {
       return VoiceIntent.recordPurchase;
     }
 
-    if (lower.contains('low stock') || lower.contains('kam ho')) {
-      return VoiceIntent.checkLowStock;
-    }
-
-    if (lower.contains('stock')) {
-      return VoiceIntent.checkStock;
-    }
-
-    if (lower.contains('today') && lower.contains('sale') ||
-        lower.contains('aaj ki total sale')) {
-      return VoiceIntent.checkTodaySales;
-    }
-
     if (lower.contains('sale') ||
+        lower.contains('sold') ||
         lower.contains('becha') ||
         original.contains('అమ్మకం') ||
-        original.contains('सेल')) {
+        original.contains('అమ్మాను') ||
+        original.contains('सेल') ||
+        original.contains('बेचा') ||
+        original.contains('बिक्री')) {
       return VoiceIntent.recordSale;
     }
 
@@ -446,15 +614,51 @@ class Phase1PreviewIntentService implements IntentUnderstandingService {
 
   List<TransactionItem> _extractItems(String text) {
     final regex = RegExp(
-      r'(\d+(?:\.\d+)?)\s*(kg|kilo|g|gram|litre|liter|l|pack|packet|pcs|piece|కేజీ|కిలో|किलो)\s+([a-zA-Z\u0900-\u097F\u0C00-\u0C7F]+)',
+      r'(\d+(?:\.\d+)?)\s*(kg|kilo|g|gram|litres|litre|liters|liter|l|packets|packet|pack|pieces|piece|pcs|bags|bag|bottles|bottle|కేజీ|కిలో|లీటర్|किलो|लीटर)\s+([a-zA-Z\u0900-\u097F\u0C00-\u0C7F]+)',
       caseSensitive: false,
     );
-    final match = regex.firstMatch(text);
-    if (match == null) return const [];
-    final qty = double.tryParse(match.group(1) ?? '');
-    final unit = match.group(2);
-    final itemName = match.group(3) ?? 'Item';
-    return [TransactionItem(name: itemName, quantity: qty, unit: unit)];
+    final matches = regex.allMatches(text).toList();
+    if (matches.isNotEmpty) {
+      return matches.map((match) {
+        final qty = double.tryParse(match.group(1) ?? '');
+        final unit = match.group(2);
+        final itemName = match.group(3) ?? 'Item';
+        return TransactionItem(name: itemName, quantity: qty, unit: unit);
+      }).toList();
+    }
+
+    // Also match common product keywords without explicit unit (e.g., for price updates)
+    const productHints = {
+      'rice': 'Rice',
+      'biyyam': 'Rice',
+      'బియ్యం': 'Rice',
+      'चावल': 'Rice',
+      'oil': 'Oil',
+      'నూనె': 'Oil',
+      'तेल': 'Oil',
+      'soap': 'Soap',
+      'సబ్బు': 'Soap',
+      'साबुन': 'Soap',
+      'sugar': 'Sugar',
+      'చక్కెర': 'Sugar',
+      'चीनी': 'Sugar',
+      'dal': 'Dal',
+      'పప్పు': 'Dal',
+      'दाल': 'Dal',
+    };
+    final lower = text.toLowerCase();
+    for (final entry in productHints.entries) {
+      if (lower.contains(entry.key) || text.contains(entry.key)) {
+        final bareQty = RegExp(r'\b(\d+(?:\.\d+)?)\b').firstMatch(text);
+        return [
+          TransactionItem(
+            name: entry.value,
+            quantity: double.tryParse(bareQty?.group(1) ?? ''),
+          ),
+        ];
+      }
+    }
+    return const [];
   }
 
   _CustomerMatch _extractCustomer(String text, String lower) {
@@ -470,6 +674,44 @@ class Phase1PreviewIntentService implements IntentUnderstandingService {
     if (text.contains('సురేష్') || text.contains('सुरेश')) {
       return const _CustomerMatch('Suresh');
     }
+    if (text.contains('లక్ష్మి') || text.contains('लक्ष्मी')) {
+      return const _CustomerMatch('Lakshmi');
+    }
+    if (text.contains('అనిత') || text.contains('अनीता')) {
+      return const _CustomerMatch('Anita');
+    }
+    if (text.contains('మహేష్') || text.contains('महेश')) {
+      return const _CustomerMatch('Mahesh');
+    }
+
+    final postpositionMatch = RegExp(
+      r'^([A-Za-z][A-Za-z]{2,18})\s+(?:ko|ki|ne|to|for)\b',
+      caseSensitive: false,
+    ).firstMatch(text.trim());
+    if (postpositionMatch != null) {
+      final candidate = postpositionMatch.group(1)!;
+      const stopWords = {
+        'today',
+        'yesterday',
+        'total',
+        'cash',
+        'credit',
+        'udhaar',
+        'udhar',
+        'sale',
+        'sold',
+        'aaj',
+        'kal',
+        'shop',
+        'stock',
+        'low',
+      };
+      if (!stopWords.contains(candidate.toLowerCase())) {
+        return _CustomerMatch(
+          candidate[0].toUpperCase() + candidate.substring(1).toLowerCase(),
+        );
+      }
+    }
     return const _CustomerMatch(null);
   }
 }
@@ -480,17 +722,38 @@ class _CustomerMatch {
 }
 
 int? _extractAmountPaise(String text) {
-  final rupeeFirst = RegExp(r'(?:₹|rs\.?|inr)\s*(\d+(?:\.\d{1,2})?)',
-      caseSensitive: false);
+  final rupeeFirst = RegExp(
+    r'(?:₹|rs\.?|inr)\s*(\d+(?:\.\d{1,2})?)',
+    caseSensitive: false,
+  );
   final unitAfter = RegExp(
     r'(\d+(?:\.\d{1,2})?)\s*(?:rupees|rupaye|rs\.?|inr|రూపాయలు|रुपये|रुपए)',
     caseSensitive: false,
   );
 
-  final match = rupeeFirst.firstMatch(text) ?? unitAfter.firstMatch(text);
-  final raw = match?.group(1) ?? RegExp(r'\b(\d{2,6})\b').firstMatch(text)?.group(1);
-  if (raw == null) return null;
+  final currencyMatches = <RegExpMatch>[
+    ...rupeeFirst.allMatches(text),
+    ...unitAfter.allMatches(text),
+  ];
 
+  if (currencyMatches.isNotEmpty) {
+    // Deduplicate overlapping matches by start offset and sum multi-item amounts.
+    final seenStarts = <int>{};
+    var totalPaise = 0;
+    for (final m in currencyMatches) {
+      final raw = m.group(1);
+      if (raw == null || !seenStarts.add(m.start)) continue;
+      totalPaise += _parseRupeeStringToPaise(raw) ?? 0;
+    }
+    return totalPaise > 0 ? totalPaise : null;
+  }
+
+  final raw = RegExp(r'\b(\d{2,6})\b').firstMatch(text)?.group(1);
+  if (raw == null) return null;
+  return _parseRupeeStringToPaise(raw);
+}
+
+int? _parseRupeeStringToPaise(String raw) {
   final parts = raw.split('.');
   final rupees = int.tryParse(parts[0]);
   if (rupees == null) return null;
@@ -523,8 +786,7 @@ class Phase1PreviewFinancialRepository
     }
 
     final receipt = TransactionCommitReceipt(
-      transactionId:
-          'preview-${transaction.idempotencyKey.substring(0, 8)}',
+      transactionId: 'preview-${transaction.idempotencyKey.substring(0, 8)}',
       idempotencyKey: transaction.idempotencyKey,
       committedAt: DateTime.now(),
       isCloudPersisted: false,
@@ -571,4 +833,3 @@ class InMemoryVoiceSessionRepository implements VoiceSessionRepository {
     _latest = session;
   }
 }
-

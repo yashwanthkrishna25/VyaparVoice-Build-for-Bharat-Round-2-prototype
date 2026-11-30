@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/repositories/shop_repository.dart' as shop_repo;
 import '../../application/conversation_manager.dart';
 import '../../domain/models/voice_status.dart';
 import '../widgets/animated_mic_button.dart';
@@ -51,7 +53,9 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   void _applyConnectivity(List<ConnectivityResult> results) {
     if (!mounted) return;
     final hasConnection = results.any((r) => r != ConnectivityResult.none);
-    ref.read(conversationManagerProvider.notifier).setOnlineStatus(hasConnection);
+    ref
+        .read(conversationManagerProvider.notifier)
+        .setOnlineStatus(hasConnection);
   }
 
   @override
@@ -97,9 +101,24 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(conversationManagerProvider, (previous, next) {
+      if (next.status == VoiceStatus.listening &&
+          next.liveTranscript.isNotEmpty &&
+          _transcriptController.text != next.liveTranscript) {
+        _transcriptController.text = next.liveTranscript;
+        _transcriptController.selection = TextSelection.fromPosition(
+          TextPosition(offset: next.liveTranscript.length),
+        );
+      } else if (previous?.status == VoiceStatus.listening &&
+          next.status != VoiceStatus.listening &&
+          !next.isEditingTranscript) {
+        _transcriptController.clear();
+      }
+    });
     final session = ref.watch(conversationManagerProvider);
     final manager = ref.read(conversationManagerProvider.notifier);
     final config = ref.watch(appConfigProvider);
+    final autoSpeak = ref.watch(autoSpeakEnabledProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -111,13 +130,22 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
                 _BrandHeader(
                   isOnline: session.isOnline,
                   isPreviewMode: config.isPreviewModeOnly,
+                  autoSpeak: autoSpeak,
+                  onToggleAutoSpeak: () =>
+                      ref.read(autoSpeakEnabledProvider.notifier).toggle(),
+                  strings: AppStrings.of(session.language),
                   onSetupTap: _openSetupStatusSheet,
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                   child: LanguageSelectorBar(
                     selectedLanguage: session.language,
-                    onLanguageSelected: manager.setLanguage,
+                    onLanguageSelected: (lang) async {
+                      await ref
+                          .read(shop_repo.shopControllerProvider.notifier)
+                          .setPreferredLanguage(lang.localeId);
+                      await manager.setLanguage(lang);
+                    },
                   ),
                 ),
                 Padding(
@@ -146,8 +174,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
                 _ManualTranscriptCard(
                   controller: _transcriptController,
                   focusNode: _inputFocusNode,
-                  placeholder:
-                      session.language.samplePrompt,
+                  placeholder: session.language.samplePrompt,
                   isEditing: session.isEditingTranscript,
                   onChanged: manager.updateEditableTranscript,
                   onSubmit: _submitManualTranscript,
@@ -156,7 +183,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
                   status: session.status,
                   hasReplayableMessage:
                       session.lastAssistantMessage != null &&
-                          session.lastAssistantMessage!.isNotEmpty,
+                      session.lastAssistantMessage!.isNotEmpty,
                   onMicTap: manager.toggleListening,
                   onReplayTap: manager.replayLastResponse,
                   onCancelTap: () {
@@ -182,19 +209,36 @@ class _BrandHeader extends StatelessWidget {
   const _BrandHeader({
     required this.isOnline,
     required this.isPreviewMode,
+    required this.autoSpeak,
+    required this.onToggleAutoSpeak,
+    required this.strings,
     required this.onSetupTap,
   });
 
   final bool isOnline;
   final bool isPreviewMode;
+  final bool autoSpeak;
+  final VoidCallback onToggleAutoSpeak;
+  final AppStrings strings;
   final VoidCallback onSetupTap;
 
   @override
   Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
         children: [
+          if (canPop) ...[
+            IconButton(
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: VyaparColors.charcoal,
+              ),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(width: 4),
+          ],
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Image.asset(
@@ -216,25 +260,29 @@ class _BrandHeader extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          const Expanded(
+          const SizedBox(width: 10),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'VyaparVoice',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 18.5,
                     fontWeight: FontWeight.w900,
                     color: VyaparColors.charcoal,
                     letterSpacing: -0.4,
                   ),
                 ),
                 Text(
-                  'Your Entire Shop. One Simple Conversation.',
+                  strings.promise,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: const TextStyle(
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: VyaparColors.slateMuted,
                   ),
@@ -242,25 +290,40 @@ class _BrandHeader extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: autoSpeak ? 'Mute AI Voice' : 'Enable AI Voice',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: EdgeInsets.zero,
+            onPressed: onToggleAutoSpeak,
+            icon: Icon(
+              autoSpeak ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              size: 20,
+              color: autoSpeak
+                  ? VyaparColors.forestEmerald
+                  : VyaparColors.slateMuted,
+            ),
+          ),
+          const SizedBox(width: 4),
           InkWell(
             key: const ValueKey('setup_status_pill'),
             onTap: onSetupTap,
             borderRadius: BorderRadius.circular(20),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
                 color: isOnline
                     ? (isPreviewMode
-                        ? VyaparColors.amberSurface
-                        : VyaparColors.successSurface)
+                          ? VyaparColors.amberSurface
+                          : VyaparColors.successSurface)
                     : VyaparColors.errorSurface,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: isOnline
                       ? (isPreviewMode
-                          ? VyaparColors.harvestAmber.withValues(alpha: 0.6)
-                          : VyaparColors.successGreen.withValues(alpha: 0.5))
+                            ? VyaparColors.harvestAmber.withValues(alpha: 0.6)
+                            : VyaparColors.successGreen.withValues(alpha: 0.5))
                       : VyaparColors.errorRed.withValues(alpha: 0.5),
                 ),
               ),
@@ -270,14 +333,14 @@ class _BrandHeader extends StatelessWidget {
                   Icon(
                     isOnline
                         ? (isPreviewMode
-                            ? Icons.tune_rounded
-                            : Icons.cloud_done_rounded)
+                              ? Icons.tune_rounded
+                              : Icons.cloud_done_rounded)
                         : Icons.cloud_off_rounded,
                     size: 15,
                     color: isOnline
                         ? (isPreviewMode
-                            ? VyaparColors.charcoal
-                            : VyaparColors.successGreen)
+                              ? VyaparColors.charcoal
+                              : VyaparColors.successGreen)
                         : VyaparColors.errorRed,
                   ),
                   const SizedBox(width: 5),
@@ -353,7 +416,8 @@ class _VoiceStatusBanner extends StatelessWidget {
         icon = Icons.mic_none_rounded;
     }
 
-    final detail = errorMessage ??
+    final detail =
+        errorMessage ??
         (status == VoiceStatus.listening && lastAssistantMessage != null
             ? lastAssistantMessage!
             : status.description);
@@ -398,10 +462,7 @@ class _VoiceStatusBanner extends StatelessWidget {
               ),
             ),
             if (status == VoiceStatus.error)
-              TextButton(
-                onPressed: onRetry,
-                child: const Text('Reset'),
-              ),
+              TextButton(onPressed: onRetry, child: const Text('Reset')),
           ],
         ),
       ),
@@ -496,7 +557,7 @@ class _ManualTranscriptCard extends StatelessWidget {
   }
 }
 
-class _HeroVoiceDock extends StatelessWidget {
+class _HeroVoiceDock extends ConsumerWidget {
   const _HeroVoiceDock({
     required this.status,
     required this.hasReplayableMessage,
@@ -512,18 +573,17 @@ class _HeroVoiceDock extends StatelessWidget {
   final VoidCallback onCancelTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-      decoration: const BoxDecoration(
-        color: VyaparColors.warmIvory,
-      ),
+      decoration: const BoxDecoration(color: VyaparColors.warmIvory),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _DockCircleAction(
             icon: Icons.volume_up_rounded,
-            label: 'Replay',
+            label: strings.replayBtn,
             enabled: hasReplayableMessage,
             onTap: onReplayTap,
           ),
@@ -534,7 +594,9 @@ class _HeroVoiceDock extends StatelessWidget {
           ),
           _DockCircleAction(
             icon: Icons.close_rounded,
-            label: status == VoiceStatus.listening ? 'Stop' : 'Cancel',
+            label: status == VoiceStatus.listening
+                ? strings.stopBtn
+                : strings.cancelBtn,
             enabled: status != VoiceStatus.idle,
             onTap: onCancelTap,
           ),
@@ -588,4 +650,3 @@ class _DockCircleAction extends StatelessWidget {
     );
   }
 }
-

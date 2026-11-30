@@ -65,7 +65,7 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
   Color _orbColor() {
     switch (widget.status) {
       case VoiceStatus.listening:
-        return VyaparColors.forestEmerald;
+        return VyaparColors.tangerineOrange;
       case VoiceStatus.processing:
       case VoiceStatus.saving:
         return VyaparColors.harvestAmber;
@@ -75,7 +75,7 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
       case VoiceStatus.success:
         return VyaparColors.successGreen;
       default:
-        return VyaparColors.forestEmerald;
+        return VyaparColors.tangerineOrange;
     }
   }
 
@@ -149,19 +149,19 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
                     child: isListening
                         ? _EqualizerBars(animation: _controller)
                         : isBusy
-                            ? const SizedBox(
-                                width: 28,
-                                height: 28,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 3,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.mic_rounded,
-                                size: 34,
-                                color: Colors.white,
-                              ),
+                        ? const SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 3,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.mic_rounded,
+                            size: 34,
+                            color: Colors.white,
+                          ),
                   ),
                 ),
               ),
@@ -193,10 +193,7 @@ class _PulseRing extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(
-          color: color.withValues(alpha: opacity),
-          width: 2.5,
-        ),
+        border: Border.all(color: color.withValues(alpha: opacity), width: 2.5),
         color: color.withValues(alpha: opacity * 0.35),
       ),
     );
@@ -233,4 +230,3 @@ class _EqualizerBars extends StatelessWidget {
     );
   }
 }
-

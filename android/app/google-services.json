@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "777580477845",
+    "project_id": "vyaparvoice-c8353",
+    "storage_bucket": "vyaparvoice-c8353.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:777580477845:android:dcac88e6191a894b20ca9c",
+        "android_client_info": {
+          "package_name": "com.vyaparvoice.vyapar_voice"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBNCgYHeatCT71_agZEwQXaDZmCBTTs0a4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

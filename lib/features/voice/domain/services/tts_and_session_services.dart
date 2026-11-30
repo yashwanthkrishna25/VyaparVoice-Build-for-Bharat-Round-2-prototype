@@ -17,10 +17,7 @@ class TtsAvailability {
 abstract class TextToSpeechService {
   Future<TtsAvailability> checkAvailability(VoiceLanguage language);
 
-  Future<void> speak({
-    required String text,
-    required VoiceLanguage language,
-  });
+  Future<void> speak({required String text, required VoiceLanguage language});
 
   Future<void> stop();
 }
@@ -31,4 +28,3 @@ abstract class VoiceSessionRepository {
 
   Future<ConversationSession?> loadLatestSession();
 }
-
