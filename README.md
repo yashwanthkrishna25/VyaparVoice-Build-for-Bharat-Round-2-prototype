@@ -200,7 +200,7 @@ All automated tests run locally without external network dependencies or API key
 
 - **Architecture & Data:** [ARCHITECTURE.md](ARCHITECTURE.md) • [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) • [SECURITY.md](SECURITY.md)
 - **Design & Ops:** [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) • [FIREBASE_SETUP.md](FIREBASE_SETUP.md) • [TESTING.md](TESTING.md) • [DEPLOYMENT.md](DEPLOYMENT.md)
-- **Build for Bharat Round 2:** [Pitch Deck (Markdown)](docs/HACKATHON_PITCH_DECK.md) • [YouTube Demo Script](docs/YOUTUBE_DEMO_SCRIPT.md) • [Submission Checklist](docs/ROUND2_SUBMISSION_CHECKLIST.md)
+- **Build for Bharat Round 2:** [Pitch Deck (PDF)](docs/VyaparVoice_Pitch_Deck.pdf) • [Pitch Deck (Markdown)](docs/HACKATHON_PITCH_DECK.md) • [YouTube Demo Script](docs/YOUTUBE_DEMO_SCRIPT.md) • [Submission Checklist](docs/ROUND2_SUBMISSION_CHECKLIST.md)
 - **Project Logs:** [PROJECT_AUDIT.md](PROJECT_AUDIT.md) • [PROJECT_STATUS.md](PROJECT_STATUS.md)
 
 ---
